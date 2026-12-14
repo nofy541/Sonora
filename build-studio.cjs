@@ -129,23 +129,23 @@ const patchedPreload = preloadSource + `
 new vm.Script(patchedPreload);
 addReplacement(preloadEntry, Buffer.from(patchedPreload));
 
-const lyricsChunk = tree.files.app.files._next.files.static.files.chunks.files['1824.32ff8115b098fdcd.js'];
+const lyricsChunk = tree.files.app.files._next.files.static.files.chunks.files['7953.aed0ffcba7639cd1.js'];
 const lyrics = payload.toString('utf8', Number(lyricsChunk.offset), Number(lyricsChunk.offset) + lyricsChunk.size);
-const lineView = 'let sA=e=>{let{className:t,text:a}=e;return(0,h.jsx)("span",{className:(0,ew.$)(sb().root,t),children:a})}';
-const lineCall = 'children:(0,h.jsx)(sA,{text:e.text})},e.key)';
-const statusSource = '{fullscreenPlayer:{syncLyrics:c}}=(0,N.g)(),d=(0,b.useCallback)';
+const lineView = 'let nT=e=>{let{className:t,text:a}=e;return(0,h.jsx)("span",{className:(0,eP.$)(nf().root,t),children:a})}';
+const lineCall = 'children:(0,h.jsx)(nT,{text:e.text})},e.key)';
+const statusSource = '{fullscreenPlayer:{syncLyrics:c}}=(0,N.g)(),d=(0,A.useCallback)';
 for (const token of [lineView, lineCall, statusSource]) {
   if (lyrics.split(token).length !== 2) throw new Error('Expected one matching synchronized lyrics component.');
 }
 const lineRenderer = `const sonoraGraphemes = new Intl.Segmenter(undefined, {granularity:"grapheme"});
-let sA = ({className, text, reveal, spanSeconds, playing, rate}) => {
-  const graphemes = (0,b.useMemo)(() => typeof text === "string" ? Array.from(sonoraGraphemes.segment(text), x => x.segment) : [], [text]);
+let nT = ({className, text, reveal, spanSeconds, playing, rate}) => {
+  const graphemes = (0,A.useMemo)(() => typeof text === "string" ? Array.from(sonoraGraphemes.segment(text), x => x.segment) : [], [text]);
   const revealing = Number.isFinite(reveal) && graphemes.length > 0;
-  const node = (0,b.useRef)(null);
-  const animation = (0,b.useRef)(null);
+  const node = (0,A.useRef)(null);
+  const animation = (0,A.useRef)(null);
   const max = graphemes.length + 1;
   const head = reveal * max;
-  (0,b.useLayoutEffect)(() => {
+  (0,A.useLayoutEffect)(() => {
     const element = node.current;
     const root = document.documentElement;
     const enabled = revealing && playing && root.dataset.sonoraLyrics === "continuous" &&
@@ -163,23 +163,23 @@ let sA = ({className, text, reveal, spanSeconds, playing, rate}) => {
       {duration:Math.max(1,(1-reveal)*spanSeconds*1000/rate), fill:"forwards"}
     );
   }, [revealing, playing, reveal, spanSeconds, rate, max, head]);
-  (0,b.useLayoutEffect)(() => () => animation.current?.cancel(), []);
+  (0,A.useLayoutEffect)(() => () => animation.current?.cancel(), []);
   return (0,h.jsx)("span", {
     ref:node,
-    className:(0,ew.$)(sb().root,className),
+    className:(0,eP.$)(nf().root,className),
     style:revealing ? {"--sonora-lyric-head":head,"--sonora-live-head":head} : undefined,
     children:revealing ? graphemes.map((letter,index) => (0,h.jsx)("span", {
       className:"sonora-lyric-letter", style:{"--sonora-letter-index":index}, children:letter
     },index)) : text
   });
 }`;
-const timedLine = 'children:(0,h.jsx)(sA,(()=>{const spanSeconds=Math.max(.1,(c.lines?.[t+1]?.fromSec??c.endSec??e.fromSec+3.5)-e.fromSec);return{text:e.text,spanSeconds,reveal:t===u&&!n?Math.min(1,Math.max(0,(l-e.fromSec)/spanSeconds)):undefined,playing:sonoraState.status===sx.MT.PLAYING,rate:Number(r?.state.playerState.playbackRate?.value)||1}})())},e.key)';
+const timedLine = 'children:(0,h.jsx)(nT,(()=>{const spanSeconds=Math.max(.1,(c.lines?.[t+1]?.fromSec??c.endSec??e.fromSec+3.5)-e.fromSec);return{text:e.text,spanSeconds,reveal:t===u&&!s?Math.min(1,Math.max(0,(l-e.fromSec)/spanSeconds)):undefined,playing:sonoraState.status===nC.MT.PLAYING,rate:Number(r?.state.playerState.playbackRate?.value)||1}})())},e.key)';
 const patchedLyrics = lyrics.replace(lineView, lineRenderer).replace(lineCall, timedLine)
-  .replace(statusSource, '{fullscreenPlayer:{syncLyrics:c},sonataState:sonoraState}=(0,N.g)(),d=(0,b.useCallback)');
+  .replace(statusSource, '{fullscreenPlayer:{syncLyrics:c},sonataState:sonoraState}=(0,N.g)(),d=(0,A.useCallback)');
 new vm.Script(patchedLyrics);
 addReplacement(lyricsChunk, Buffer.from(patchedLyrics));
 
-const layoutChunk = tree.files.app.files._next.files.static.files.chunks.files.app.files['(product)'].files['layout-0e6c540f981e0383.js'];
+const layoutChunk = tree.files.app.files._next.files.static.files.chunks.files.app.files['(product)'].files['layout-c8d6179a605dcf9b.js'];
 const layout = payload.toString('utf8', Number(layoutChunk.offset), Number(layoutChunk.offset) + layoutChunk.size);
 const shortcutHook = '(0,s.useEffect)(()=>(null==i||i.listen(),()=>{null==i||i.stopListening()}),[i])';
 if (layout.split(shortcutHook).length !== 2) throw new Error('Expected one native shortcuts provider.');
@@ -197,8 +197,8 @@ const taskbarHook = `(0,s.useEffect)(() => {
     document.documentElement.removeAttribute("data-sonora-taskbar-controls");
   };
 }, [i])`;
-const graphStart = layout.indexOf('class tP{connectNodes()');
-const graphEnd = layout.indexOf('}class tA{createGraphs(', graphStart);
+const graphStart = layout.indexOf('class tD{connectNodes()');
+const graphEnd = layout.indexOf('}class tw{createGraphs(', graphStart);
 if (graphStart < 0 || graphEnd < 0) throw new Error('Expected the native audio graph.');
 const audioGraph = layout.slice(graphStart, graphEnd);
 const installTap = 'this.config=t,this.connectNodes()';
@@ -219,7 +219,7 @@ for (const token of [playbackHook, positionHook, positionReset]) {
 }
 const discordTrack = `(function () {
   const media = navigator.mediaSession.metadata;
-  const track = e.state.playerState.status.value === V.MT.PLAYING && l > 0 && media?.title ? {
+  const track = e.state.playerState.status.value === F.MT.PLAYING && l > 0 && media?.title ? {
     title: media.title, artist: media.artist, album: media.album,
     cover: media.artwork.find(image => image.sizes === '400x400')?.src || media.artwork.at(-1)?.src,
     position: Math.max(0, Math.min(d, l)), duration: l
@@ -234,21 +234,21 @@ const patchedLayout = layout.replace(shortcutHook, shortcutHook + ',' + taskbarH
 new vm.Script(patchedLayout);
 addReplacement(layoutChunk, Buffer.from(patchedLayout));
 
-const waveChunk = tree.files.app.files._next.files.static.files.chunks.files['4362-7ace0494e2a6f30a.js'];
+const waveChunk = tree.files.app.files._next.files.static.files.chunks.files['9917-f1dce18115651c8a.js'];
 const waveSource = payload.toString('utf8', Number(waveChunk.offset), Number(waveChunk.offset) + waveChunk.size);
-const waveMenu = '"data-test-id":f.e8.player.VIBE_CONTEXT_MENU_BUTTON}),(0,u.jsx)(tT.e,{})';
+const waveMenu = '"data-test-id":y.e8.player.VIBE_CONTEXT_MENU_BUTTON}),(0,u.jsx)(tT.e,{})';
 if (waveSource.split(waveMenu).length !== 2) throw new Error('Expected one My Wave player menu.');
-const nativeFullscreenHandler = 'X=(0,j.c)(()=>{if(o.entityMeta){if(c.modal.isOpened)return void c.modal.close();c.modal.open()}})';
-const nativeFullscreenShortcut = 'addShortcutsListener(tb.M.MAIN,tp.l.TOGGLE_FULLSCREEN_PLAYER,X)';
+const nativeFullscreenHandler = 'H=(0,j.c)(()=>{if(o.entityMeta){if(d.isOpened)return void d.close();d.open()}})';
+const nativeFullscreenShortcut = 'addShortcutsListener(tv.M.MAIN,tp.l.TOGGLE_FULLSCREEN_PLAYER,H)';
 if (waveSource.split(nativeFullscreenHandler).length !== 2 || waveSource.split(nativeFullscreenShortcut).length !== 2)
   throw new Error('Expected the native My Wave fullscreen handler.');
-const waveFullscreen = `"data-test-id":f.e8.player.VIBE_CONTEXT_MENU_BUTTON}),
+const waveFullscreen = `"data-test-id":y.e8.player.VIBE_CONTEXT_MENU_BUTTON}),
   (0,u.jsx)("button",{
-    type:"button", className:(0,_.$)(tQ().button,tQ().important,"sonora-wave-fullscreen"),
+    type:"button", className:(0,_.$)(tJ().button,tJ().important,"sonora-wave-fullscreen"),
     "aria-label":"Открыть полноэкранный плеер",
     title:"Полноэкранный плеер", disabled:!W||l.isAdvertShown,
     "data-sonora-vibe-fullscreen":"",
-    onClick:event=>{event.stopPropagation();X()},
+    onClick:event=>{event.stopPropagation();H()},
     children:(0,u.jsx)("svg",{viewBox:"0 0 24 24",fill:"currentColor","aria-hidden":true,
       children:(0,u.jsx)("use",{href:"/icons/sprite.svg#fullscreen_xs"})})
   }),
@@ -257,12 +257,12 @@ const patchedWave = waveSource.replace(waveMenu, waveFullscreen);
 new vm.Script(patchedWave);
 addReplacement(waveChunk, Buffer.from(patchedWave));
 
-const titlebarChunk = tree.files.app.files._next.files.static.files.chunks.files['7956-fd3a458349d8bd97.js'];
+const titlebarChunk = tree.files.app.files._next.files.static.files.chunks.files['7161-3582e34c03a119fa.js'];
 const titlebar = payload.toString('utf8', Number(titlebarChunk.offset), Number(titlebarChunk.offset) + titlebarChunk.size);
-const minimize = 'children:[(0,o.jsx)(d,{onClick:u,ariaLabel:i({id:"windows-menu.roll-up"})';
+const minimize = 'children:[(0,r.jsx)(u,{onClick:d,ariaLabel:i({id:"windows-menu.roll-up"})';
 if (titlebar.split(minimize).length !== 2) throw new Error('Expected one Windows title bar minimize button.');
-const titlebarButton = `(0,o.jsx)("button",{
-    type:"button",className:(0,l.$)(c().button,{[c().button_withSecondaryColor]:L},"ymstudio-titlebar"),
+const titlebarButton = `(0,r.jsx)("button",{
+    type:"button",className:(0,l.$)(c().button,{[c().button_withSecondaryColor]:t},"ymstudio-titlebar"),
     "aria-label":"Настройки Sonora",title:"Настройки Sonora",
     onClick:event=>{event.stopPropagation();document.dispatchEvent(new Event("sonora-open-settings"))},
     onDoubleClick:event=>event.stopPropagation(),children:"Sonora"
