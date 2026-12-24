@@ -1,0 +1,34 @@
+name: Publish Sonora 1.1.5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-1.1.5.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify Yandex Music 5.132.0
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pulsesync-rollback,studio-official
+          $setup = 'pulsesync-rollback/Yandex_Music_x64_5.132.0.exe'
+          curl.exe -fSL --retry 3 https://desktop.app.music.yandex.net/stable/Yandex_Music_x64_5.132.0.exe -o $setup
+          if ((Get-FileHash $setup).Hash -ne '4ba99ebf86d7a6fb2888d7aea51830f05e78b6a840ac0127a097c63651760af8') { throw 'Unexpected installer' }
+          7z x $setup '-oextract' '-ir!app-64.7z' -y
+          $archive = (Get-ChildItem extract -Recurse -Filter app-64.7z | Select-Object -First 1).FullName
+          if (!$archive) { throw 'Missing x64 payload' }
+          7z e $archive '-ostudio-official' 'Яндекс Музыка.exe' 'resources/app.asar' -y
+          if ((Get-FileHash 'studio-official/Яндекс Музыка.exe').Hash -ne '477070880b8ec2284ae21baef8b77494839b08aa4cee0970900f389f311c1100' -or (Get-FileHash studio-official/app.asar).Hash -ne '3cb523da13a26f83d349ecfb9eb9c7ee75111cf464fac09b7c126831a4df7881') { throw 'Unexpected client' }
+      - name: Build launcher
+        run: ./build.ps1
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.1.5 bin/Sonora-Launcher.exe --target $env:GITHUB_SHA --latest --title 'Sonora 1.1.5 · Яндекс Музыка 5.132.0' --notes 'Обновление совместимости с Яндекс Музыкой 5.132.0 для Windows x64. Интерфейс и функции Sonora 1.1.4 сохранены. Перед установкой обновите Музыку до 5.132.0 и закройте её через трей. Если обновлению мешает прежняя версия мода, сначала верните оригинал старым лаунчером.'
