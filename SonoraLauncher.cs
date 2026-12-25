@@ -15,13 +15,23 @@ internal sealed class Launcher : Window {
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "YandexMusic"));
     readonly TextBlock status, details;
     readonly TextBlock updateStatus;
-    readonly Button checkUpdates, openRelease;
+    readonly Button checkUpdates;
     readonly Button primary, install, restore, refresh;
     readonly ProgressBar progress;
     readonly Grid page;
     MusicState state;
     bool busy, known;
-    Version availableUpdate;
+    Window notesWindow;
+    LauncherUpdates.Release pending;
+    void ShowNotes() {
+        if (notesWindow != null) { notesWindow.Activate(); return; }
+        string version = pending == null ? Package.LauncherVersion : pending.Version.ToString();
+        string notes = pending == null ? LauncherUpdates.InstalledNotes() : pending.Notes;
+        if (pending != null && String.IsNullOrWhiteSpace(notes)) notes = "У релиза нет описания.";
+        notesWindow = CreateChangesWindow(this, version, notes);
+        notesWindow.Closed += delegate { notesWindow = null; };
+        notesWindow.Show();
+    }
     const string Accent = "#C6FF4A";
     const string Text = "#EBEDE5";
     const string Muted = "#A1A79B";
@@ -41,7 +51,9 @@ internal sealed class Launcher : Window {
             catch (Exception ex) { File.WriteAllText(Path.Combine(args[2], "result.txt"), ex.ToString()); return 1; }
         }
         bool startup = args.Length == 1 && args[0] == LauncherUpdates.StartupArgument;
-        Version update = null;
+        bool updated = args.Length > 0 && args[0] == "--updated";
+        if (updated && !LauncherUpdates.Confirm(args)) return 1;
+        LauncherUpdates.Release update = null;
         if (startup) {
             try {
                 if (!LauncherUpdates.StartsWithWindows) return 0;
@@ -51,12 +63,19 @@ internal sealed class Launcher : Window {
         }
         bool created;
         using (var instance = new System.Threading.Mutex(true, "Local\\SonoraLauncher", out created)) {
-            if (!created) return 0;
-            return new Application().Run(new Launcher(update));
+            if (!created) {
+                if (!updated) return 0;
+                try { if (!instance.WaitOne(20000)) return 1; }
+                catch (System.Threading.AbandonedMutexException) {}
+            }
+            try {
+                if (updated) LauncherUpdates.CleanBackup(args[1]);
+                return new Application().Run(new Launcher(update, updated));
+            } finally { instance.ReleaseMutex(); }
         }
     }
 
-    Launcher(Version startupUpdate) {
+    Launcher(LauncherUpdates.Release startupUpdate, bool updated) {
         Title = "Sonora Launcher";
         Width = 830; Height = 540; MinWidth = 670; MinHeight = 405;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -106,7 +125,7 @@ internal sealed class Launcher : Window {
         restore = ActionButton("Вернуть оригинал", false); restore.Click += async delegate { await Execute("Возвращаем оригинальный клиент…", () => music.Apply(false)); };
         refresh = ActionButton("Обновить статус", false); refresh.Click += async delegate { await Execute("Проверяем установку…", null); };
         var whatsNew = ActionButton("Что нового", false);
-        whatsNew.Click += delegate { CreateChangesWindow(this).ShowDialog(); };
+        whatsNew.Click += delegate { ShowNotes(); };
         actions.Children.Add(primary); actions.Children.Add(install); actions.Children.Add(restore); actions.Children.Add(refresh);
         actions.Children.Add(whatsNew);
         controls.Children.Add(actions);
@@ -119,16 +138,9 @@ internal sealed class Launcher : Window {
         var updates = new WrapPanel();
         checkUpdates = ActionButton("Проверить обновления", false);
         checkUpdates.Click += async delegate { await CheckForUpdates(); };
-        openRelease = ActionButton("Открыть релиз", true);
-        openRelease.Visibility = Visibility.Collapsed;
-        openRelease.Click += delegate {
-            try { Process.Start(new ProcessStartInfo(LauncherUpdates.ReleaseUrl(availableUpdate)) { UseShellExecute = true }); }
-            catch (Exception) { updateStatus.Text = "Не удалось открыть GitHub в браузере."; }
-        };
         updates.Children.Add(checkUpdates);
-        updates.Children.Add(openRelease);
         var startup = new CheckBox {
-            Content = "Проверять при входе в Windows", Foreground = Brush(Text),
+            Content = "Обновлять при входе в Windows", Foreground = Brush(Text),
             Margin = new Thickness(4, 0, 8, 4), VerticalAlignment = VerticalAlignment.Center
         };
         updates.Children.Add(startup);
@@ -160,27 +172,56 @@ internal sealed class Launcher : Window {
                 var slide = new TranslateTransform(); page.RenderTransform = slide;
                 slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(9, 0, TimeSpan.FromMilliseconds(240)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
             }
-            if (startupUpdate != null) ShowUpdate(startupUpdate);
-            await Task.WhenAll(Execute("Проверяем установку…", null),
-                startupUpdate == null ? CheckForUpdates() : Task.FromResult(0));
+            await Execute("Проверяем установку…", null);
+            if (updated) {
+                ShowNotes();
+                updateStatus.Text = "Лаунчер обновлён до Sonora " + Package.LauncherVersion + ".";
+                if (state == MusicState.Older && !music.Running())
+                    await Execute("Обновляем установленную Sonora…", () => music.Apply(true));
+            } else await CheckForUpdates(startupUpdate);
         };
         Closing += (sender, e) => { if (busy) e.Cancel = true; };
     }
 
-    async Task CheckForUpdates() {
+    async Task CheckForUpdates(LauncherUpdates.Release release = null) {
+        if (busy || !checkUpdates.IsEnabled) return;
         checkUpdates.IsEnabled = false;
         updateStatus.Text = "Проверяем GitHub…";
-        try { ShowUpdate(await LauncherUpdates.CheckAsync()); }
-        catch (Exception) { updateStatus.Text = "GitHub недоступен. Повторите проверку позже."; }
-        finally { checkUpdates.IsEnabled = true; }
-    }
-
-    void ShowUpdate(Version update) {
-        availableUpdate = update;
-        openRelease.Visibility = update == null ? Visibility.Collapsed : Visibility.Visible;
-        updateStatus.Text = update == null
-            ? "Установлена актуальная версия Sonora " + Package.LauncherVersion + "."
-            : "Доступна Sonora " + update + ".";
+        bool installing = false;
+        try {
+            release = release ?? await LauncherUpdates.CheckAsync();
+            if (release == null) {
+                updateStatus.Text = "Установлена актуальная версия Sonora " + Package.LauncherVersion + ".";
+                return;
+            }
+            if (!IsVisible || busy) {
+                updateStatus.Text = "Доступно обновление. Повторите проверку после завершения операции.";
+                return;
+            }
+            if (notesWindow != null) notesWindow.Close();
+            pending = release;
+            ShowNotes();
+            busy = installing = true;
+            UpdateUI();
+            string title = "Загружаем Sonora " + release.Version;
+            updateStatus.Text = title + "…";
+            await LauncherUpdates.Install(release, new Progress<int>(percent => {
+                if (!installing) return;
+                progress.IsIndeterminate = false;
+                progress.Value = percent;
+                updateStatus.Text = percent == 100 ? "Проверяем файл и перезапускаем лаунчер…" : title + " · " + percent + "%";
+            }));
+            busy = installing = false;
+            Application.Current.Shutdown();
+        } catch (InvalidDataException error) { updateStatus.Text = error.Message; }
+        catch (UnauthorizedAccessException) { updateStatus.Text = "Нет доступа к папке лаунчера. Перенесите его в доступную для записи папку."; }
+        catch (Exception) {
+            updateStatus.Text = installing ? "Обновление не установлено. Проверьте сеть и доступ к папке лаунчера, затем повторите." :
+                "GitHub недоступен. Повторите проверку позже.";
+        } finally {
+            if (installing) { busy = installing = false; UpdateUI(); }
+            checkUpdates.IsEnabled = true;
+        }
     }
 
     static void UseDarkFrame(Window window) {
@@ -189,7 +230,7 @@ internal sealed class Launcher : Window {
             DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(window).Handle, 20, ref dark, sizeof(int));
         };
     }
-    static Window CreateChangesWindow(Window owner) {
+    static Window CreateChangesWindow(Window owner, string version = null, string notes = null) {
         var window = new Window {
             Title = "Что нового", Owner = owner, Width = 525, Height = 510, MinHeight = 385,
             MinWidth = 400, ShowInTaskbar = false, Background = Brush("#0B0C0A"),
@@ -200,7 +241,7 @@ internal sealed class Launcher : Window {
         UseDarkFrame(window);
         var layout = new DockPanel { Margin = new Thickness(23, 20, 23, 17) };
         window.Content = layout;
-        var heading = Label("Что нового", 28, Text, true);
+        var heading = Label("Sonora " + (version ?? Package.LauncherVersion), 28, Text, true);
         heading.Margin = new Thickness(0, 0, 0, 17);
         DockPanel.SetDock(heading, Dock.Top);
         layout.Children.Add(heading);
@@ -212,9 +253,19 @@ internal sealed class Launcher : Window {
         layout.Children.Add(close);
         var log = new StackPanel();
         layout.Children.Add(new ScrollViewer { Content = log, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        if (!String.IsNullOrWhiteSpace(notes)) {
+            var source = Label("Что нового · GitHub Releases", 15, Accent, true);
+            source.Margin = new Thickness(0, 0, 0, 14);
+            log.Children.Add(source);
+            var body = Label(notes.Trim(), 14, Text);
+            body.TextWrapping = TextWrapping.Wrap;
+            body.LineHeight = 22;
+            log.Children.Add(body);
+            return window;
+        }
         AddChanges(log, "Лаунчер",
-            "Проверка релизов GitHub при открытии лаунчера и при входе в Windows.",
-            "Исправлено подключение к GitHub из лаунчера.",
+            "Автоматическая загрузка стабильных обновлений при запуске и при входе в Windows.",
+            "Проверка SHA-256 и перезапуск после обновления.",
             "Компактное окно с анимированной Волной.",
             "Установка Sonora, запуск Музыки и возврат к оригиналу из одного окна.");
         AddChanges(log, "Яндекс Музыка",
@@ -248,6 +299,10 @@ internal sealed class Launcher : Window {
         log.Children.Add(new Border { Height = 11 });
     }
     static void VerifyChanges() {
+        var preview = CreateChangesWindow(null, "1.1.7", "Новый релиз");
+        var content = (StackPanel)((ScrollViewer)((DockPanel)preview.Content).Children[2]).Content;
+        if (((TextBlock)content.Children[1]).Text != "Новый релиз") throw new Exception("Release notes missing");
+        preview.Close();
         var window = CreateChangesWindow(null);
         window.ShowActivated = false;
         window.Show();

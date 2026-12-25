@@ -1,0 +1,45 @@
+name: Publish Sonora 1.1.6
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-1.1.6.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify Yandex Music 5.133.2
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pulsesync-rollback,studio-official
+          $setup = 'pulsesync-rollback/Yandex_Music_x64_5.133.2.exe'
+          curl.exe -fSL --retry 3 https://desktop.app.music.yandex.net/stable/Yandex_Music_x64_5.133.2.exe -o $setup
+          if ((Get-FileHash $setup).Hash -ne 'c02ba0374892e41124a03f33883a889ca8eec8440575dc56a96e1e9f3993229d') { throw 'Unexpected installer' }
+          7z x $setup '-oextract' '-ir!app-64.7z' -y
+          $archive = (Get-ChildItem extract -Recurse -Filter app-64.7z | Select-Object -First 1).FullName
+          if (!$archive) { throw 'Missing x64 payload' }
+          7z e $archive '-ostudio-official' 'Яндекс Музыка.exe' 'resources/app.asar' -y
+          if ((Get-FileHash 'studio-official/Яндекс Музыка.exe').Hash -ne '12cb17237aa8735982ad84ce3a8bb478e97a89659235439ef916318031358a8a' -or (Get-FileHash studio-official/app.asar).Hash -ne 'e56dd321fb22289d9b8ada228ff53aac51f2caac8a0d9e3260982ddf3fcdef1d') { throw 'Unexpected client' }
+      - name: Build launcher
+        run: ./build.ps1
+      - name: Test installation, rollback and auto-update
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory verify
+          $run = Start-Process ./bin/Sonora-Launcher.exe -ArgumentList '--self-test studio-official verify' -Wait -PassThru -WindowStyle Hidden
+          Get-Content verify/result.txt
+          if ($run.ExitCode -ne 0) { throw 'Launcher self-test failed' }
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /codepage:65001 /out:verify\UpdateTests.exe /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll LauncherUpdates.cs SonoraPackage.cs UpdateTests.cs
+          if ($LASTEXITCODE) { throw 'Update tests failed to compile' }
+          ./verify/UpdateTests.exe
+          if ($LASTEXITCODE) { throw 'Update tests failed' }
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.1.6 bin/Sonora-Launcher.exe --target $env:GITHUB_SHA --latest --title 'Sonora 1.1.6 · Яндекс Музыка 5.133.2' --notes-file RELEASE.md
